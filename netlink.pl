@@ -2842,10 +2842,6 @@ daemon_user=user
 rc_reload=NO
 rc_bg=YES
 
-rc_start() {
-	rc_exec "${daemon} ${daemon_flags}" &
-}
-
 rc_cmd $1
 EOF
 
