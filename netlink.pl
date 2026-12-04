@@ -1374,6 +1374,9 @@ sub tcpbench_server_startup {
     printcmd(@sshcmd)
 	and warn "Start linux tcpbench server with '@sshcmd' failed: $?";
 
+    # rc.subr terminates the rc_bg=YES start wrapper with SIGALRM,
+    # an ignored signal would be inherited and rcctl hangs
+    local $SIG{ALRM} = 'DEFAULT';
     my @cmd = ('rcctl', '-f', 'start', 'tcpbench');
     printcmd(@cmd)
 	and die "Start local tcpbench server with '@cmd' failed: $?";
