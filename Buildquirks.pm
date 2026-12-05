@@ -1309,6 +1309,15 @@ my %quirks = (
 	comment => "OpenBSD/amd64 8.0 release",
 	release => '8.0',
     },
+    '2026-11-30T20:19:57Z' => {
+	comment => "direct map in the kernel memory allocator",
+	patches => { 'sys-uvm-direct-map' => patch_sys_uvm_direct_map() },
+	updatedirs => [ "sys" ],
+    },
+    '2026-12-02T12:54:32Z' => {
+	comment => "revert direct map in the kernel memory allocator",
+	updatedirs => [ "sys" ],
+    },
 );
 
 #### Patches ####
@@ -3349,6 +3358,164 @@ diff -u -p -r1.49 -r1.50
  export	PCID_PROC_INTEL
 +export	PCID_TEMP
  export	INVPCID_PCID
+PATCH
+}
+
+# Revert previous commit.  There is too much MD damage to repair quickly.
+sub patch_sys_uvm_direct_map {
+	return <<'PATCH';
+Index: sys/uvm/uvm_km.c
+===================================================================
+RCS file: /data/mirror/openbsd/cvs/src/sys/uvm/uvm_km.c,v
+diff -u -p -r1.161 -r1.162
+--- sys/uvm/uvm_km.c	30 Nov 2026 20:19:57 -0000	1.161
++++ sys/uvm/uvm_km.c	2 Dec 2026 12:54:32 -0000	1.162
+@@ -185,8 +185,10 @@ uvm_km_init(vaddr_t base, vaddr_t start,
+ 	
+ 	kernel_map = &kernel_map_store;
+ 
++#ifndef __HAVE_PMAP_DIRECT
+ 	/* allow km_alloc calls before uvm_km_thread starts */
+ 	mtx_init(&uvm_km_pages.mtx, IPL_VM);
++#endif
+ }
+ 
+ /*
+@@ -310,6 +312,26 @@ uvm_km_pgremove_intrsafe(vaddr_t start, 
+ 	pmap_kremove(start, end - start);
+ }
+ 
++#if defined(__HAVE_PMAP_DIRECT)
++/*
++ * uvm_km_page allocator, __HAVE_PMAP_DIRECT arch
++ * On architectures with machine memory direct mapped into a portion
++ * of KVM, we have very little work to do.  Just get a physical page,
++ * and find and return its VA.
++ */
++void
++uvm_km_page_init(void)
++{
++	/* nothing */
++}
++
++void
++uvm_km_page_lateinit(void)
++{
++	/* nothing */
++}
++
++#else
+ /*
+  * uvm_km_page allocator, non __HAVE_PMAP_DIRECT archs
+  * This is a special allocator that uses a reserve of free pages
+@@ -500,6 +522,7 @@ uvm_km_doputpage(struct uvm_km_free_page
+ 	uvm_pagefree(pg);
+ 	return (nextfp);
+ }
++#endif	/* !__HAVE_PMAP_DIRECT */
+ 
+ void *
+ km_alloc(size_t sz, const struct kmem_va_mode *kv,
+@@ -528,6 +551,10 @@ km_alloc(size_t sz, const struct kmem_va
+ 		pla_flags |= UVM_PLA_ZERO;
+ 
+ 	pla_align = kp->kp_align;
++#ifdef __HAVE_PMAP_DIRECT
++	if (pla_align < kv->kv_align)
++		pla_align = kv->kv_align;
++#endif
+ 	pla_maxseg = kp->kp_maxseg;
+ 	if (pla_maxseg == 0)
+ 		pla_maxseg = sz / PAGE_SIZE;
+@@ -538,6 +565,21 @@ km_alloc(size_t sz, const struct kmem_va
+ 		return (NULL);
+ 	}
+ 
++#ifdef __HAVE_PMAP_DIRECT
++	/*
++	 * Only use direct mappings for single page or single segment
++	 * allocations.
++	 */
++	if (kv->kv_singlepage || kp->kp_maxseg == 1) {
++		while ((pg = TAILQ_FIRST(&pgl)) != NULL) {
++			TAILQ_REMOVE(&pgl, pg, pageq);
++			va = pmap_map_direct(pg);
++			if (sva == 0)
++				sva = va;
++		}
++		return ((void *)sva);
++	}
++#endif
+ alloc_va:
+ 	prot = PROT_READ | PROT_WRITE;
+ 
+@@ -550,6 +592,9 @@ alloc_va:
+ 
+ 	if (kv->kv_singlepage) {
+ 		KASSERT(sz == PAGE_SIZE);
++#ifdef __HAVE_PMAP_DIRECT
++		panic("km_alloc: DIRECT single page");
++#else
+ 		mtx_enter(&uvm_km_pages.mtx);
+ 		while (uvm_km_pages.free == 0) {
+ 			if (kd->kd_waitok == 0) {
+@@ -568,6 +613,7 @@ alloc_va:
+ 			wakeup(&uvm_km_pages.km_proc);
+ 		}
+ 		mtx_leave(&uvm_km_pages.mtx);
++#endif
+ 	} else {
+ 		struct uvm_object *uobj = NULL;
+ 
+@@ -618,6 +664,17 @@ km_free(void *v, size_t sz, const struct
+ 	if (kp->kp_nomem)
+ 		goto free_va;
+ 
++#ifdef __HAVE_PMAP_DIRECT
++	if (kv->kv_singlepage || kp->kp_maxseg == 1) {
++		TAILQ_INIT(&pgl);
++		for (va = sva; va < eva; va += PAGE_SIZE) {
++			pg = pmap_unmap_direct(va);
++			TAILQ_INSERT_TAIL(&pgl, pg, pageq);
++		}
++		uvm_pglistfree(&pgl);
++		return;
++	}
++#else
+ 	if (kv->kv_singlepage) {
+ 		struct uvm_km_free_page *fp = v;
+ 
+@@ -629,6 +686,7 @@ km_free(void *v, size_t sz, const struct
+ 		mtx_leave(&uvm_km_pages.mtx);
+ 		return;
+ 	}
++#endif
+ 
+ 	if (kp->kp_pageable) {
+ 		pmap_remove(pmap_kernel(), sva, eva);
+Index: sys/uvm/uvm_km.h
+===================================================================
+RCS file: /data/mirror/openbsd/cvs/src/sys/uvm/uvm_km.h,v
+diff -u -p -r1.16 -r1.17
+--- sys/uvm/uvm_km.h	30 Nov 2026 20:19:57 -0000	1.16
++++ sys/uvm/uvm_km.h	2 Dec 2026 12:54:32 -0000	1.17
+@@ -49,6 +49,8 @@ void uvm_km_page_lateinit(void);
+ void uvm_km_pgremove(struct uvm_object *, vaddr_t, vaddr_t);
+ void uvm_km_pgremove_intrsafe(vaddr_t, vaddr_t);
+ 
++#if !defined(__HAVE_PMAP_DIRECT)
++
+ #define UVM_KM_PAGES_LOWAT_MAX	(2048)
+ #define UVM_KM_PAGES_HIWAT_MAX	(4 * UVM_KM_PAGES_LOWAT_MAX)
+ 
+@@ -73,6 +75,7 @@ struct uvm_km_pages {
+ };
+ 
+ extern struct uvm_km_pages uvm_km_pages;
++#endif	/* _HAVE_PMAP_DIRECT */
+ 
+ #endif /* _KERNEL */
+ 
 PATCH
 }
 
