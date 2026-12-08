@@ -1364,33 +1364,7 @@ print "\nnew config created: modify $modify, iface $iface, pseudo $pseudo\n\n";
 # only run interface creation, and network setup
 exit unless %testmode;
 
-my $netbench = "$netlinkdir/netbench.pl";
-
 # tcpbench tests
-
-sub tcpbench_server_startup {
-    # requires echo 1 > /proc/sys/net/ipv6/bindv6only
-    my @sshcmd = ('ssh', '-f', $lnx_r_ssh, 'service', 'tcpbench', 'start');
-    printcmd(@sshcmd)
-	and warn "Start linux tcpbench server with '@sshcmd' failed: $?";
-
-    # rc.subr terminates the rc_bg=YES start wrapper with SIGALRM,
-    # an ignored signal would be inherited and rcctl hangs
-    local $SIG{ALRM} = 'DEFAULT';
-    my @cmd = ('rcctl', '-f', 'start', 'tcpbench');
-    printcmd(@cmd)
-	and die "Start local tcpbench server with '@cmd' failed: $?";
-}
-
-sub tcpbench_server_shutdown {
-    my @sshcmd = ('ssh', '-f', $lnx_r_ssh, 'service', 'tcpbench', 'stop');
-    printcmd(@sshcmd)
-	and die "Stop linux tcpbench server with '@sshcmd' failed: $?";
-
-    my @cmd = ('rcctl', '-f', 'stop', 'tcpbench');
-    printcmd(@cmd)
-	and die "Stop local tcpbench server with '@cmd' failed: $?";
-}
 
 my @tcpbench_subvalues;
 sub tcpbench_parser {
@@ -1439,6 +1413,8 @@ sub tcpbench_finalize {
     return 1;
 }
 
+# udpbench tests
+
 sub udpbench_parser {
     my ($line, $log) = @_;
     if ($line =~ m{^(send|recv): .*, bit/s ([\d.e+]+)\b}) {
@@ -1449,6 +1425,10 @@ sub udpbench_parser {
     return 1;
 }
 
+# netbench tests
+
+my $netbench = "$netlinkdir/netbench.pl";
+
 sub netbench_parser {
     my ($line, $log) = @_;
     if ($line =~ m{^(send|recv)all:.* bit/s ([\d.e+]+)\b}) {
@@ -1458,6 +1438,8 @@ sub netbench_parser {
     }
     return 1;
 }
+
+# iperf3 tests
 
 my %iperf3_ids;
 sub iperf3_initialize {
@@ -1500,6 +1482,8 @@ sub iperf3_parser {
     return 1;
 }
 
+# trex tests
+
 my %trex_ids;
 sub trex_initialize {
     undef %trex_ids;
@@ -1521,6 +1505,8 @@ sub trex_parser {
     }
     return 1;
 }
+
+# ping tests
 
 my $pingflood_loss;
 sub pingflood_parser {
@@ -2123,6 +2109,9 @@ push @tests, (
     })
 ) if $testmode{mcast6};
 
+push @tests, {
+    testcmd => \&iperf3_server_startup,
+} if ($testmode{iperf4} || $testmode{iperf6});
 push @tests, (
     {
 	# forward
@@ -2852,6 +2841,46 @@ EOF
 	or die "Close '/etc/rc.d/tcpbench' after writing failed: $!";
     chmod 0555, "/etc/rc.d/tcpbench"
 	or die "Chmod 0555 '/etc/rc.d/tcpbench' files: $!";
+}
+
+sub tcpbench_server_startup {
+    # requires echo 1 > /proc/sys/net/ipv6/bindv6only
+    my @sshcmd = ('ssh', '-f', $lnx_r_ssh, 'service', 'tcpbench', 'start');
+    printcmd(@sshcmd)
+	and warn "Start linux tcpbench server with '@sshcmd' failed: $?";
+
+    # rc.subr terminates the rc_bg=YES start wrapper with SIGALRM,
+    # an ignored signal would be inherited and rcctl hangs
+    local $SIG{ALRM} = 'DEFAULT';
+    my @cmd = ('rcctl', '-f', 'start', 'tcpbench');
+    printcmd(@cmd)
+	and die "Start local tcpbench server with '@cmd' failed: $?";
+}
+
+sub tcpbench_server_shutdown {
+    my @sshcmd = ('ssh', '-f', $lnx_r_ssh, 'service', 'tcpbench', 'stop');
+    printcmd(@sshcmd)
+	and die "Stop linux tcpbench server with '@sshcmd' failed: $?";
+
+    my @cmd = ('rcctl', '-f', 'stop', 'tcpbench');
+    printcmd(@cmd)
+	and die "Stop local tcpbench server with '@cmd' failed: $?";
+}
+
+sub iperf3_server_startup {
+    foreach my $lnx_ssh ($lnx_l_ssh, $lnx_r_ssh) {
+	my @sshcmd = ('ssh', '-f', $lnx_ssh, 'service', 'iperf3', 'start');
+	printcmd(@sshcmd)
+	    and warn "Start linux iperf3 server with '@sshcmd' failed: $?";
+    }
+}
+
+sub iperf3_server_shutdown {
+    foreach my $lnx_ssh ($lnx_l_ssh, $lnx_r_ssh) {
+	my @sshcmd = ('ssh', '-f', $lnx_ssh, 'service', 'iperf3', 'stop');
+	printcmd(@sshcmd)
+	    and warn "Stop linux iperf3 server with '@sshcmd' failed: $?";
+    }
 }
 
 sub relayd_conf {
