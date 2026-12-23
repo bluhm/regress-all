@@ -1508,8 +1508,8 @@ sub html_btrace_link {
 	my $href = -f "$dir/$svgfile" ? "<a href=\"$link\">" : "";
 	my $enda = $href ? "</a>" : "";
 	(my $name = $stack) =~ s/^btrace-//;
-	my $svghtml = "$href$name$enda";
 	(my $short = $name) =~ s/\.\d+$//;
+	my $svghtml = "$href$short$enda";
 	my $btfile = "$stack/logs/$test-$short.btrace";
 	$btfile = "$subdir/$btfile" if $subdir;
 	$link = uri_escape($btfile, "^A-Za-z0-9\-\._~/");
