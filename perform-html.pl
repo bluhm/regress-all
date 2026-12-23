@@ -745,6 +745,14 @@ sub create_btrace_files {
 		    $T{$test}{$date}{$cvsdate}{$stack}{btrace} = $stack;
 		    next if -f $svgfile;
 		    print "." if $verbose;
+		    unless (-f "$btfile.gz") {
+			my @gzcmd = (qw(gzip -f -k -S .gz.new), $btfile);
+			system(@gzcmd)
+			    and die "Gzip '@gzcmd' failed: $?";
+			rename("$btfile.gz.new", "$btfile.gz")
+			    or die "Rename '$btfile.gz.new' to ".
+			    "'$btfile.gz' failed: $!";
+		    }
 		    my $fgcmd = "$fgdir/stackcollapse-bpftrace.pl <$btfile | ".
 			"$fgdir/flamegraph.pl >$svgfile.new";
 		    system($fgcmd)
@@ -1499,8 +1507,15 @@ sub html_btrace_link {
 	my $link = uri_escape($svgfile, "^A-Za-z0-9\-\._~/");
 	my $href = -f "$dir/$svgfile" ? "<a href=\"$link\">" : "";
 	my $enda = $href ? "</a>" : "";
-	$stack =~ s/^btrace-//;
-	push @svgs, "$href$stack$enda";
+	(my $name = $stack) =~ s/^btrace-//;
+	my $svghtml = "$href$name$enda";
+	(my $short = $name) =~ s/\.\d+$//;
+	my $btfile = "$stack/logs/$test-$short.btrace";
+	$btfile = "$subdir/$btfile" if $subdir;
+	$link = uri_escape($btfile, "^A-Za-z0-9\-\._~/");
+	$href = -f "$dir/$btfile" ? "<a href=\"$link\">" : "";
+	$enda = $href ? "</a>" : "";
+	push @svgs, "$svghtml/${href}raw$enda";
     }
     print $html "    <td>", join(" ", sort @svgs), "</td>\n";
 }
