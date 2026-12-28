@@ -3037,17 +3037,16 @@ EOF
 }
 
 sub smcrouted_startup {
+    unlink("/var/run/smcroute.sock");
     my @cmd = qw(rcctl -f restart smcrouted);
     printcmd(@cmd)
-	and return 0;
-    # the daemon opens its IPC socket after registering the multicast
-    # routing APIs, poll for it to know that the daemon is up and did
-    # not die during startup, a fixed sleep did not guarantee that
+	and die "Start smcrouted with '@cmd' failed: $?";
+    # daemon opens its IPC socket after registering multicast routing
     for (my $i = 0; $i < 30; $i++) {
-	return 1 if -e "/var/run/smcroute.sock";
+	return 1 if -S "/var/run/smcroute.sock";
 	sleep(1);
     }
-    warn "smcrouted did not create IPC socket within 30 seconds\n";
+    warn "smcrouted did not create IPC socket within 30 seconds";
     return 0;
 }
 
