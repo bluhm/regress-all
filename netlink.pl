@@ -1979,7 +1979,7 @@ push @tests, (
 	# forward
 	initialize => -f "/usr/local/sbin/smcrouted" ? sub {
 	    all4routed_conf();
-	    smcrouted_startup(); sleep 3; 1;
+	    smcrouted_startup();
 	} : -f "/usr/local/sbin/igmpproxy" ? sub {
 	    all4routed_conf();
 	    igmpproxy_startup(); sleep 3; 1;
@@ -2053,7 +2053,7 @@ push @tests, (
 		\@icmp6_l_net6, \@icmp6_r_net6, $mcast_r_net6,
 		[$management_if]
 	    );
-	    smcrouted_startup(); sleep 3; 1;
+	    smcrouted_startup();
 	},
 	testcmd => [$netbench,
 	    '-v',
@@ -3039,7 +3039,16 @@ EOF
 sub smcrouted_startup {
     my @cmd = qw(rcctl -f restart smcrouted);
     printcmd(@cmd)
-	and die "Start smcrouted with '@cmd' failed: $?";
+	and return 0;
+    # the daemon opens its IPC socket after registering the multicast
+    # routing APIs, poll for it to know that the daemon is up and did
+    # not die during startup, a fixed sleep did not guarantee that
+    for (my $i = 0; $i < 30; $i++) {
+	return 1 if -e "/var/run/smcroute.sock";
+	sleep(1);
+    }
+    warn "smcrouted did not create IPC socket within 30 seconds\n";
+    return 0;
 }
 
 sub smcrouted_shutdown {
