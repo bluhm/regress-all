@@ -34,9 +34,11 @@ lib/libc/fmemopen
 lib/libc/fnmatch
 lib/libc/fpclassify
 lib/libc/fread
+lib/libc/freeaddrinfo
 lib/libc/gcvt
 lib/libc/getaddrinfo
 lib/libc/getcap
+lib/libc/getexecpath
 lib/libc/getopt
 lib/libc/getopt_long
 lib/libc/glob
@@ -66,6 +68,7 @@ lib/libc/sigsetjmp
 lib/libc/sigthr
 lib/libc/sleep
 lib/libc/sprintf
+lib/libc/stdio
 lib/libc/stdio_threading
 lib/libc/stpncpy
 lib/libc/strchr
@@ -102,6 +105,7 @@ lib/libcrypto/cms
 lib/libcrypto/crypto
 lib/libcrypto/ct
 lib/libcrypto/curve25519
+lib/libcrypto/db
 lib/libcrypto/des
 lib/libcrypto/dh
 lib/libcrypto/dsa
@@ -120,7 +124,9 @@ lib/libcrypto/ige
 lib/libcrypto/init
 lib/libcrypto/lhash
 lib/libcrypto/md
+lib/libcrypto/mldsa
 lib/libcrypto/mlkem
+lib/libcrypto/mtc
 lib/libcrypto/objects
 lib/libcrypto/ocsp
 lib/libcrypto/pbkdf2
@@ -151,12 +157,14 @@ lib/libm/exp
 lib/libm/fenv
 lib/libm/floor
 lib/libm/fpaccuracy
+lib/libm/ldfenv
 lib/libm/lgamma
 lib/libm/modf
 lib/libm/msun
 lib/libm/nextafter
 lib/libm/rint
 lib/libm/round
+lib/libm/sqrtl
 lib/libm/tgamma
 lib/libm/toint
 lib/libm/trivial1
@@ -279,6 +287,7 @@ sys/kern/getpeereid
 sys/kern/getrusage
 sys/kern/gettimeofday
 sys/kern/itimer
+sys/kern/kcopy
 sys/kern/kqueue
 sys/kern/main-thread-exited
 sys/kern/mbuf
@@ -472,6 +481,7 @@ usr.sbin/ospfd
 usr.sbin/pkg_add
 usr.sbin/relayd
 usr.sbin/rpki-client
+usr.sbin/smtpd
 usr.sbin/snmpd
 usr.sbin/syslogd
 usr.sbin/vmd
