@@ -22,6 +22,7 @@ use Errno qw(EAGAIN);
 use File::Basename;
 use File::Path qw(remove_tree);
 use Getopt::Std;
+use List::Util qw(min);
 use POSIX;
 use Time::HiRes;
 use URI::Escape;
@@ -396,19 +397,12 @@ sub good {
 # unconfigure all interfaces used in testing
 my @ifconfig = `ifconfig -a`
     or die "ifconfig -a failed: $?";
-my (@allinterfaces, %ifrate, $ifname);
+my @allinterfaces;
 foreach (@ifconfig) {
     if (/^([a-z]+\d+):/) {
-	$ifname = $1;
-	push @allinterfaces, $ifname;
-    } elsif (/^\s+media:.*\D(\d+)base/) {
-	$ifrate{$ifname} = $1 * 1_000_000;
-    } elsif (/^\s+media:.*\D(\d+)Gbase/) {
-	$ifrate{$ifname} = $1 * 1_000_000_000;
+	push @allinterfaces, $1;
     }
 }
-my $bitrate = $ifrate{$iface} || 10_000_000_000;
-print "iface $iface, bitrate $bitrate\n";
 
 foreach my $if (@allinterfaces) {
     unless ($if =~ m{^(lo|enc|pflog|${management_if})}) {
@@ -1358,6 +1352,10 @@ sleep(5) if $pseudo eq 'carp';
 if ($modify ne 'direct') {
     ping_check();
 }
+
+# link speed is known after interfaces are up, slower side limits UDP bitrate
+my $bitrate = get_bitrate();
+print "iface $iface, bitrate $bitrate\n";
 
 print "\nnew config created: modify $modify, iface $iface, pseudo $pseudo\n\n";
 
@@ -2629,6 +2627,32 @@ sub environment {
 	    die "Unknown environment line in '$file': $_";
 	}
     }
+}
+
+sub get_bitrate {
+    my %rate;
+    foreach my $if ($obsd_l_if, $obsd_r_if) {
+	my @cmd = ('ifconfig', $if);
+	open(my $fh, '-|', @cmd)
+	    or die "Open pipe from command '@cmd' failed: $!";
+	while (<$fh>) {
+	    if (/^\s+media:.*\D(\d+)base/) {
+		$rate{$if} = $1 * 1_000_000;
+	    } elsif (/^\s+media:.*\D(\d+)Gbase/) {
+		$rate{$if} = $1 * 1_000_000_000;
+	    }
+	}
+	close($fh) or die $! ?
+	    "Close pipe from command '@cmd' failed: $!" :
+	    "Command '@cmd' failed: $?";
+	# virtual interfaces have no speed, direct does not use OpenBSD links
+	warn "Interface '$if' has no link speed"
+	    unless $rate{$if} || $if =~ /^(vio|vmx)\d/ || $modify eq 'direct';
+    }
+    my ($l_rate, $r_rate) = @rate{$obsd_l_if, $obsd_r_if};
+    warn "Link speed differs: '$obsd_l_if' $l_rate, '$obsd_r_if' $r_rate"
+	if $l_rate && $r_rate && $l_rate != $r_rate;
+    return min(grep { $_ } $l_rate, $r_rate) || 10_000_000_000;
 }
 
 sub ping_check {
