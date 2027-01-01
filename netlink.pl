@@ -1355,9 +1355,14 @@ if ($modify ne 'direct') {
 
 # link speed is known after interfaces are up, slower side limits UDP bitrate
 my $bitrate = get_bitrate();
-print "iface $iface, bitrate $bitrate\n";
 
-print "\nnew config created: modify $modify, iface $iface, pseudo $pseudo\n\n";
+my $bits = "$bitrate bit";
+$bits =~ s/000 bit$/ Kbit/;
+$bits =~ s/000 Kbit$/ Mbit/;
+$bits =~ s/000 Mbit$/ Gbit/;
+$bits =~ s/000 Gbit$/ Tbit/;
+print "\nnew config created: modify $modify, iface $iface, pseudo $pseudo, ",
+    "rate $bits\n\n";
 
 # only run interface creation, and network setup
 exit unless %testmode;
