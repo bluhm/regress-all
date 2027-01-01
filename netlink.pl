@@ -1357,6 +1357,7 @@ if ($modify ne 'direct') {
 my $bitrate = get_bitrate();
 
 my $bits = "$bitrate bit";
+$bits =~ s/^0 bit$/unlimited/;
 $bits =~ s/000 bit$/ Kbit/;
 $bits =~ s/000 Kbit$/ Mbit/;
 $bits =~ s/000 Mbit$/ Gbit/;
@@ -2664,7 +2665,8 @@ sub get_bitrate {
     my ($l_rate, $r_rate) = @rate{$obsd_l_if, $obsd_r_if};
     warn "Link speed differs: '$obsd_l_if' $l_rate, '$obsd_r_if' $r_rate"
 	if $l_rate && $r_rate && $l_rate != $r_rate;
-    return min(grep { $_ } $l_rate, $r_rate) || 10_000_000_000;
+    # without known link speed do not limit, udpbench -B0 is unlimited
+    return min(grep { $_ } $l_rate, $r_rate) || 0;
 }
 
 sub ping_check {
