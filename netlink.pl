@@ -1725,6 +1725,9 @@ foreach my $mode ($modify eq 'direct' ? () : qw(tcpsplice tcpcopy)) {
 	}
     ) if $testmode{splice6};
 }
+# If Linux sends faster than the receiving link, queues on the path overflow.
+# Then most fragments lose their counterpart and nearly no datagram is complete.
+# Limit the bitrate of single stream fragments to the speed of the interface.
 foreach my $parallel (0, 10) {
     foreach my $frame (0, 1, 2) {
 	push @tests, (
@@ -1732,7 +1735,8 @@ foreach my $parallel (0, 10) {
 		# forward
 		testcmd => [$netbench,
 		    '-v',
-		    ($parallel ? ('-B'.($bitrate / $parallel)) : ()),
+		    ($parallel ? ('-B'.($bitrate / $parallel)) :
+			$frame > 1 ? ("-B$bitrate") : ()),
 		    '-b1000000',
 		    ($parallel ? ('-d1') : ()),
 		    "-f$frame",
@@ -1748,7 +1752,8 @@ foreach my $parallel (0, 10) {
 		# receive
 		testcmd => [$netbench,
 		    '-v',
-		    ($parallel ? ('-B'.($bitrate / $parallel)) : ()),
+		    ($parallel ? ('-B'.($bitrate / $parallel)) :
+			$frame > 1 ? ("-B$bitrate") : ()),
 		    '-b1000000',
 		    ($parallel ? ('-d1') : ()),
 		    "-f$frame",
@@ -1781,7 +1786,8 @@ foreach my $parallel (0, 10) {
 		# forward
 		testcmd => [$netbench,
 		    '-v',
-		    ($parallel ? ('-B'.($bitrate / $parallel)) : ()),
+		    ($parallel ? ('-B'.($bitrate / $parallel)) :
+			$frame > 1 ? ("-B$bitrate") : ()),
 		    '-b1000000',
 		    ($parallel ? ('-d1') : ()),
 		    "-f$frame",
@@ -1797,7 +1803,8 @@ foreach my $parallel (0, 10) {
 		# receive
 		testcmd => [$netbench,
 		    '-v',
-		    ($parallel ? ('-B'.($bitrate / $parallel)) : ()),
+		    ($parallel ? ('-B'.($bitrate / $parallel)) :
+			$frame > 1 ? ("-B$bitrate") : ()),
 		    '-b1000000',
 		    ($parallel ? ('-d1') : ()),
 		    "-f$frame",
